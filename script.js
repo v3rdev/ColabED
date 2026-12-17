@@ -227,6 +227,16 @@ document.addEventListener("DOMContentLoaded", () => {
         };
 
         return new Promise((resolve) => {
+            let settled = false;
+
+            const cleanup = () => {
+                settled = true;
+                form.removeEventListener('submit', handleSubmit);
+                dialog.removeEventListener('cancel', handleCancel);
+                dialog.removeEventListener('keydown', handleDialogKeydown);
+                dialog.removeEventListener('close', handleUnexpectedClose);
+            };
+
             const handleSubmit = (event) => {
                 event.preventDefault();
                 const authorName = input.value.trim();
@@ -240,8 +250,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 input.removeAttribute('aria-invalid');
                 error.textContent = "";
-                form.removeEventListener('submit', handleSubmit);
-                dialog.removeEventListener('cancel', handleCancel);
+                cleanup();
                 dialog.close();
                 resolve(authorName);
             };
@@ -250,8 +259,27 @@ document.addEventListener("DOMContentLoaded", () => {
                 event.preventDefault();
             };
 
+            const handleDialogKeydown = (event) => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            };
+
+            const handleUnexpectedClose = () => {
+                if (settled) return;
+                if (typeof dialog.showModal === 'function') {
+                    dialog.showModal();
+                } else {
+                    dialog.setAttribute('open', '');
+                }
+                input.focus();
+            };
+
             form.addEventListener('submit', handleSubmit);
             dialog.addEventListener('cancel', handleCancel);
+            dialog.addEventListener('keydown', handleDialogKeydown);
+            dialog.addEventListener('close', handleUnexpectedClose);
 
             if (typeof dialog.showModal === 'function') {
                 dialog.showModal();
