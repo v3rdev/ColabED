@@ -968,7 +968,8 @@ ${bibToCompile}
                 editorSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
         } finally {
-            clearTimeout(timeoutId);
+            clearTimeout(initializeTimeoutId);
+            clearTimeout(compileTimeoutId);
             btnCompile.disabled = false;
             postCompiling = false;
         }
