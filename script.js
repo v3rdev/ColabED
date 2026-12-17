@@ -195,7 +195,6 @@ document.addEventListener("DOMContentLoaded", () => {
     let lastSuccessfulNewPost = null;
     let moveMessageElement = null;
     let moveMessageTimeout = null;
-    loadPersistedPosts();
 
     function formatDateWithoutSeconds(date = new Date()) {
         return date.toLocaleString('pt-BR', {
@@ -558,6 +557,8 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     }
+
+    loadPersistedPosts();
 
     const liveRegion = document.createElement('div');
     liveRegion.className = 'sr-only';
