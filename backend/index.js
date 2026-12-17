@@ -13,6 +13,13 @@ app.use(express.json({ limit: "2mb" }));
 
 let initializationPromise = null;
 
+app.get("/api/health", (_request, response) => {
+    response.json({
+        ok: true,
+        databaseConfigured: Boolean(process.env.DATABASE_URL)
+    });
+});
+
 async function initializeDatabase() {
     await sql`
         CREATE TABLE IF NOT EXISTS users (
@@ -85,10 +92,6 @@ function mapPost(row, comments = []) {
         }))
     };
 }
-
-app.get("/api/health", (_request, response) => {
-    response.json({ ok: true });
-});
 
 app.get("/api/posts", async (_request, response, next) => {
     try {
