@@ -604,6 +604,27 @@ details.editor-group.is-open .label-closed {
     font-size: 1.2rem;
 }
 
+.busytex-progress-label {
+    margin-bottom: 12px;
+}
+
+.busytex-progress {
+    width: min(420px, 80%);
+    height: 10px;
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #dfe4ec;
+}
+
+.busytex-progress-fill {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+    transition: width 180ms ease;
+}
+
 .post-error .post-header {
     background-color: var(--error-bg);
     border-color: var(--error-border);

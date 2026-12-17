@@ -737,7 +737,12 @@ ${bibToCompile}
                         <h3 class="post-title">Compilando: ${postTitle}...</h3>
                     </div>
                 </div>
-                <div class="loading-post">⏳ Aguarde...</div>
+                <div class="loading-post">
+                    <div class="busytex-progress-label">Preparando o LaTeX...</div>
+                    <div class="busytex-progress" role="progressbar" aria-label="Download dos arquivos do LaTeX" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                        <div class="busytex-progress-fill"></div>
+                    </div>
+                </div>
             `;
             feedContainer.append(loadingCard);
             loadingCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -761,12 +766,12 @@ ${bibToCompile}
         const initializeTimeoutPromise = new Promise((_, reject) => {
             initializeTimeoutId = setTimeout(() => {
                 reject(new Error("Timeout: o download e a inicialização do motor do LaTeX excederam o tempo limite."));
-            }, 180000);
+            }, 600000);
         });
         const compileTimeoutPromise = new Promise((_, reject) => {
             compileTimeoutId = setTimeout(() => {
                 reject(new Error("Timeout: O motor do LaTeX travou."));
-            }, 180000);
+            }, 300000);
         });
 
         try {
@@ -777,7 +782,32 @@ ${bibToCompile}
                 runner = new BusyTexRunner({
                     busytexBasePath: basePath,
                     preloadDataPackages: [preloadPath],
-                    verbose: false
+                    verbose: false,
+                    initRetries: 5,
+                    onDownloadProgress: ({ percent }) => {
+                        const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+                        const progress = loadingCard?.querySelector('.busytex-progress');
+                        const fill = loadingCard?.querySelector('.busytex-progress-fill');
+                        const label = loadingCard?.querySelector('.busytex-progress-label');
+
+                        if (progress) {
+                            progress.setAttribute('aria-valuenow', String(safePercent));
+                        }
+                        if (fill) {
+                            fill.style.width = `${safePercent}%`;
+                        }
+                        if (label) {
+                            label.textContent = `Baixando arquivos do LaTeX... ${safePercent}%`;
+                        }
+                        if (!loadingCard && isEditing) {
+                            const existingCard = document.querySelector(`.post-card[data-post-id="${editingPostId}"]`);
+                            if (existingCard) {
+                                existingCard.querySelector('.post-title').textContent =
+                                    `Atualizando: ${postTitle}... ${safePercent}%`;
+                            }
+                        }
+                        btnCompile.innerText = `Baixando LaTeX... ${safePercent}%`;
+                    }
                 });
                 
                 await Promise.race([runner.initialize(), initializeTimeoutPromise]);
@@ -1235,7 +1265,15 @@ ${bibToCompile}
                             runner = new BusyTexRunner({
                                 busytexBasePath: basePath,
                                 preloadDataPackages: [preloadPath],
-                                verbose: false
+                                verbose: false,
+                                initRetries: 5,
+                                onDownloadProgress: ({ percent }) => {
+                                    const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+                                    const loading = commentPdf.querySelector('.comment-loading');
+                                    if (loading) {
+                                        loading.textContent = `Baixando arquivos do LaTeX... ${safePercent}%`;
+                                    }
+                                }
                             });
                             await runner.initialize();
                         }
@@ -1325,6 +1363,7 @@ ${bibToCompile}
             commentCard.querySelector('.comment-author-date span').textContent = commentDate;
             commentCard.querySelector('.comment-code-container code').textContent = text;
             commentsContainer.append(commentCard);
+            const commentPdf = commentCard.querySelector('.comment-pdf');
             syncToggleCommentsButton(postCard);
 
             commentInput.value = "";
@@ -1339,7 +1378,15 @@ ${bibToCompile}
                     runner = new BusyTexRunner({
                         busytexBasePath: basePath,
                         preloadDataPackages: [preloadPath],
-                        verbose: false
+                        verbose: false,
+                        initRetries: 5,
+                        onDownloadProgress: ({ percent }) => {
+                            const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+                            const loading = commentPdf.querySelector('.comment-loading');
+                            if (loading) {
+                                loading.textContent = `Baixando arquivos do LaTeX... ${safePercent}%`;
+                            }
+                        }
                     });
                     await runner.initialize();
                 }
