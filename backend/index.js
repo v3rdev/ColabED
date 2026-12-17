@@ -7,9 +7,32 @@ const crypto = require("crypto");
 const app = express();
 const port = Number(process.env.PORT) || 3001;
 const sql = neon(process.env.DATABASE_URL);
+const allowedOrigins = new Set([
+    "https://v3rdev.github.io",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000"
+]);
 
-app.use(cors({ origin: true }));
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.has(origin)) {
+            callback(null, true);
+            return;
+        }
+        callback(null, false);
+    }
+}));
 app.use(express.json({ limit: "2mb" }));
+
+app.use((request, response, next) => {
+    const origin = request.get("Origin");
+    if (origin && !allowedOrigins.has(origin)) {
+        return response.status(403).json({ error: "Origem não autorizada." });
+    }
+    next();
+});
 
 let initializationPromise = null;
 
@@ -123,9 +146,27 @@ app.put("/api/posts/order", async (request, response, next) => {
         if (!Array.isArray(ids)) {
             return response.status(400).json({ error: "Lista de IDs inválida." });
         }
-        for (let position = 0; position < ids.length; position++) {
-            await sql`UPDATE posts SET position = ${position}, updated_at = NOW() WHERE id = ${ids[position]}`;
+        if (ids.length !== new Set(ids).size) {
+            return response.status(400).json({ error: "A lista de IDs contém duplicatas." });
         }
+        const existingPosts = await sql`SELECT id FROM posts`;
+        const existingIds = new Set(existingPosts.map(post => post.id));
+        if (ids.length !== existingIds.size) {
+            return response.status(400).json({ error: "A lista deve conter todas as postagens." });
+        }
+        if (ids.some(id => !existingIds.has(id))) {
+            return response.status(400).json({ error: "A lista contém IDs inexistentes." });
+        }
+        await sql`
+            WITH new_order AS (
+                SELECT id, (position - 1) AS position
+                FROM unnest(${ids}::text[]) WITH ORDINALITY AS ordered(id, position)
+            )
+            UPDATE posts
+            SET position = new_order.position, updated_at = NOW()
+            FROM new_order
+            WHERE posts.id = new_order.id
+        `;
         response.json({ ok: true });
     } catch (error) {
         next(error);
@@ -237,12 +278,16 @@ app.post("/api/posts/:postId/comments", async (request, response, next) => {
 
 app.put("/api/posts/:postId/comments/:commentId", async (request, response, next) => {
     try {
-        await sql`
+        const updated = await sql`
             UPDATE comments
             SET text = ${request.body.text}, updated_at = NOW()
             WHERE id = ${request.params.commentId} AND post_id = ${request.params.postId}
+            RETURNING id, text
         `;
-        response.json({ id: request.params.commentId, text: request.body.text });
+        if (!updated.length) {
+            return response.status(404).json({ error: "Comentário não encontrado." });
+        }
+        response.json({ id: updated[0].id, text: updated[0].text });
     } catch (error) {
         next(error);
     }

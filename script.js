@@ -1054,7 +1054,7 @@ ${bibToCompile}
                             ...preCompileSnapshot
                         };
                     }
-                    apiRequest(`/api/posts/${encodeURIComponent(editingPostId)}`, {
+                    await apiRequest(`/api/posts/${encodeURIComponent(editingPostId)}`, {
                         method: "PUT",
                         body: JSON.stringify({
                             title: postTitle,
@@ -1064,9 +1064,7 @@ ${bibToCompile}
                             bibOpen: isBibOpen,
                             author: authorName
                         })
-                    }).catch(apiError =>
-                        console.error("Não foi possível atualizar a postagem no banco:", apiError)
-                    );
+                    });
 
                     await renderPdf(result.pdf, containerId);
 
@@ -1082,24 +1080,21 @@ ${bibToCompile}
 
                 } else {
                     loadingCard.remove();
-                    let persistedPostId = null;
-                    try {
-                        const persistedPost = await apiRequest("/api/posts", {
-                            method: "POST",
-                            body: JSON.stringify({
-                                title: postTitle,
-                                preamble: preCompileSnapshot.preamble,
-                                body: preCompileSnapshot.body,
-                                bib: isBibOpen ? preCompileSnapshot.bib : "",
-                                bibOpen: isBibOpen,
-                                author: authorName
-                            })
-                        });
-                        persistedPostId = persistedPost?.id || null;
-                    } catch (apiError) {
-                        console.error("Não foi possível salvar a postagem no banco:", apiError);
+                    const persistedPost = await apiRequest("/api/posts", {
+                        method: "POST",
+                        body: JSON.stringify({
+                            title: postTitle,
+                            preamble: preCompileSnapshot.preamble,
+                            body: preCompileSnapshot.body,
+                            bib: isBibOpen ? preCompileSnapshot.bib : "",
+                            bibOpen: isBibOpen,
+                            author: authorName
+                        })
+                    });
+                    const postId = persistedPost?.id;
+                    if (!postId) {
+                        throw new Error("O servidor não retornou o identificador da postagem criada.");
                     }
-                    const postId = persistedPostId || `local-${Date.now()}`;
                     const containerId = `pdf-render-${postId}`;
 
                     postHistory.push({ id: postId, ...preCompileSnapshot, comments: [] });
@@ -1289,12 +1284,15 @@ ${bibToCompile}
                 editingComment = null;
             }
 
+            try {
+                await apiRequest(`/api/posts/${encodeURIComponent(postId)}`, {
+                    method: "DELETE"
+                });
+            } catch (apiError) {
+                alert(`Não foi possível apagar a postagem no servidor.\n\nMotivo: ${apiError.message}`);
+                return;
+            }
             postCard?.remove();
-            apiRequest(`/api/posts/${encodeURIComponent(postId)}`, {
-                method: "DELETE"
-            }).catch(apiError =>
-                console.error("Não foi possível apagar a postagem no banco:", apiError)
-            );
             syncPostHistoryOrder();
             savePostOrder();
             updateMoveUpControls();
@@ -1568,23 +1566,12 @@ ${bibToCompile}
                     date: commentDate
                 });
             }
-            apiRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, {
-                method: "POST",
-                body: JSON.stringify({ text, author: commentAuthor })
-            }).then(persistedComment => {
-                if (persistedComment?.id) {
-                    commentId = persistedComment.id;
-                    commentCard.setAttribute("data-comment-id", persistedComment.id);
-                }
-            }).catch(apiError =>
-                console.error("Não foi possível salvar o comentário no banco:", apiError)
-            );
 
             const commentsContainer = postCard.querySelector('.comments-container');
             const commentCard = document.createElement('article');
             commentCard.className = 'comment-card';
             commentCard.setAttribute('data-comment-id', commentId);
-            const commentPdfId = `comment-pdf-${postId}-${commentId}`;
+            let commentPdfId = `comment-pdf-${postId}-${commentId}`;
             commentCard.innerHTML = `
                 <div class="comment-meta">
                     <div class="comment-author-date">
@@ -1616,6 +1603,30 @@ ${bibToCompile}
             commentsContainer.append(commentCard);
             const commentPdf = commentCard.querySelector('.comment-pdf');
             syncToggleCommentsButton(postCard);
+
+            try {
+                const persistedComment = await apiRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+                    method: "POST",
+                    body: JSON.stringify({ text, author: commentAuthor })
+                });
+                if (persistedComment?.id) {
+                    const localComment = postData?.comments?.find(comment => comment.id === commentId);
+                    if (localComment) localComment.id = persistedComment.id;
+                    commentId = persistedComment.id;
+                    commentCard.setAttribute("data-comment-id", commentId);
+                    commentCard.querySelectorAll("[data-comment-id]").forEach(element => {
+                        element.setAttribute("data-comment-id", commentId);
+                    });
+                    commentCard.querySelector(".comment-pdf")?.setAttribute(
+                        "id",
+                        `comment-pdf-${postId}-${commentId}`
+                    );
+                    commentPdfId = `comment-pdf-${postId}-${commentId}`;
+                }
+            } catch (apiError) {
+                commentCard.querySelector('.comment-pdf').innerHTML =
+                    `<p class="comment-error">Comentário criado localmente, mas não pôde ser salvo no servidor: ${apiError.message}</p>`;
+            }
 
             commentInput.value = "";
             commentInput.style.height = 'auto';
