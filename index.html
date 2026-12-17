@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ColabED - Postagens</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <p class="subtitle">O quadro-TEX digital para pesquisa colaborativa.</p>
+            <h1>ColabED</h1>
+        </header>
+
+        <section id="feed-container"></section>
+
+        <section class="card" id="editor-section">
+            <div class="title-input-group">
+                <input type="text" id="post-title" placeholder="Qual o título desta postagem?" autocomplete="off">
+            </div>
+
+            <div class="unified-editor">
+                <details class="editor-group">
+                    <summary><span class="label-closed">Mostrar o cabeçalho</span></summary>
+                    <div class="details-wrapper">
+                        <div class="details-inner">
+                            <textarea id="latex-preamble" spellcheck="false">\documentclass[12pt]{article}
+\usepackage{lmodern, amsmath}
+\usepackage[a4paper, left=0.6cm, right=0.6cm, top=0.5cm, bottom=0.125cm]{geometry}
+\pagestyle{empty} % Remove o número da página para ganhar mais espaço útil</textarea>
+                        </div>
+                    </div>
+                </details>
+
+                <div class="fixed-latex-line">\begin{document}</div>
+
+                <textarea id="latex-body" spellcheck="false" placeholder="Digite seu código aqui...">A solução fraca para o problema de Navier-Stokes no espaço $H^1(\Omega)$ é dada por:
+$$ \frac{\partial u}{\partial t} - \Delta u + (u \cdot \nabla)u = -\nabla p + f $$
+Como discutido por \cite{navier}, precisamos analisar a regularidade.</textarea>
+
+                <details class="editor-group">
+                    <summary><span class="label-closed">Mostrar a bibliografia</span></summary>
+                    <div class="details-wrapper">
+                        <div class="details-inner">
+                            <textarea id="latex-bibliography" spellcheck="false">\begin{thebibliography}{9}
+\bibitem{navier}
+L. Caffarelli, R. Kohn, and L. Nirenberg.
+\textit{Partial regularity of suitable weak solutions of the Navier-Stokes equations}.
+Comm. Pure Appl. Math., 1982.
+\end{thebibliography}</textarea>
+                        </div>
+                    </div>
+                </details>
+
+                <div class="fixed-latex-line end-line">\end{document}</div>
+            </div>
+
+            <div class="button-group">
+                <button id="btn-compile-real" class="btn-primary">Compilar Documento</button>
+                <button id="btn-cancel-edit" class="btn-secondary" style="display: none;">Cancelar Edição</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Contato</h2>
+            <p class="contact-link">Me encontre em: <a href="mailto:v.ccajma@gmail.com">v.ccajma@gmail.com</a></p>
+        </section>
+    </main>
+
+    <dialog id="author-dialog" class="author-dialog">
+        <form id="author-form" method="dialog">
+            <h2>Postagem compilada com sucesso</h2>
+            <label for="author-name-input">Nome do autor</label>
+            <input id="author-name-input" name="authorName" type="text" autocomplete="name" aria-required="true" placeholder="Digite seu nome">
+            <p id="author-error" class="author-error" role="alert"></p>
+            <div class="author-dialog-actions">
+                <button id="author-submit" type="submit">Postar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="title-dialog" class="author-dialog title-dialog">
+        <form id="title-form" method="dialog">
+            <h2>Título não informado</h2>
+            <p class="title-dialog-message">Esta postagem será criada com o título “Documento sem título”.</p>
+            <p id="title-error" class="author-error" role="alert"></p>
+            <div class="author-dialog-actions title-dialog-actions">
+                <button id="title-cancel" type="button">Cancelar</button>
+                <button id="title-submit" type="submit">Continuar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="delete-post-dialog" class="author-dialog delete-post-dialog">
+        <form id="delete-post-form" method="dialog">
+            <h2>Apagar postagem</h2>
+            <p id="delete-post-message" class="title-dialog-message">
+                Esta postagem e seus comentários serão apagados.
+            </p>
+            <div class="author-dialog-actions title-dialog-actions">
+                <button id="delete-post-cancel" type="button">Cancelar</button>
+                <button id="delete-post-confirm" type="submit">Apagar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <footer>
+        <p>&copy; 2026 ColabED. Todos os direitos reservados.</p>
+    </footer>
+
+    <script type="module" src="script.js"></script>
+</body>
+</html>
