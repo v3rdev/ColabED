@@ -11,6 +11,8 @@ const sql = neon(process.env.DATABASE_URL);
 app.use(cors({ origin: true }));
 app.use(express.json({ limit: "2mb" }));
 
+let initializationPromise = null;
+
 async function initializeDatabase() {
     await sql`
         CREATE TABLE IF NOT EXISTS users (
@@ -45,6 +47,22 @@ async function initializeDatabase() {
         )
     `;
 }
+
+function ensureDatabaseInitialized() {
+    if (!initializationPromise) {
+        initializationPromise = initializeDatabase();
+    }
+    return initializationPromise;
+}
+
+app.use(async (_request, _response, next) => {
+    try {
+        await ensureDatabaseInitialized();
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
 
 function mapPost(row, comments = []) {
     return {
@@ -232,11 +250,15 @@ app.use((error, _request, response, _next) => {
     response.status(500).json({ error: "Erro interno no servidor." });
 });
 
-initializeDatabase()
-    .then(() => app.listen(port, () => {
-        console.log(`ColabED API listening on port ${port}`);
-    }))
-    .catch(error => {
-        console.error("Não foi possível inicializar o banco:", error);
-        process.exit(1);
-    });
+if (require.main === module) {
+    ensureDatabaseInitialized()
+        .then(() => app.listen(port, () => {
+            console.log(`ColabED API listening on port ${port}`);
+        }))
+        .catch(error => {
+            console.error("Não foi possível inicializar o banco:", error);
+            process.exit(1);
+        });
+}
+
+module.exports = app;
