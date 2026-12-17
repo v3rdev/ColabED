@@ -195,6 +195,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let lastSuccessfulNewPost = null;
     let moveMessageElement = null;
     let moveMessageTimeout = null;
+    loadPersistedPosts();
 
     function formatDateWithoutSeconds(date = new Date()) {
         return date.toLocaleString('pt-BR', {
@@ -204,6 +205,171 @@ document.addEventListener("DOMContentLoaded", () => {
             hour: '2-digit',
             minute: '2-digit'
         });
+    }
+
+    const apiBase = (
+        document.querySelector('meta[name="colabed-api"]')?.content
+        || window.COLABED_API_URL
+        || ""
+    ).replace(/\/$/, "");
+
+    async function apiRequest(path, options = {}) {
+        if (!apiBase) return null;
+        const response = await fetch(`${apiBase}${path}`, {
+            ...options,
+            headers: {
+                "Content-Type": "application/json",
+                ...(options.headers || {})
+            }
+        });
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            throw new Error(data.error || `Erro da API (${response.status}).`);
+        }
+        if (response.status === 204) return null;
+        return response.json();
+    }
+
+    async function loadPersistedPosts() {
+        if (!apiBase) return;
+        try {
+            const persistedPosts = await apiRequest("/api/posts");
+            if (!Array.isArray(persistedPosts) || persistedPosts.length === 0) return;
+
+            for (const persistedPost of persistedPosts) {
+                if (postHistory.some(post => post.id === persistedPost.id)) continue;
+
+                const post = {
+                    id: persistedPost.id,
+                    title: persistedPost.title,
+                    author: persistedPost.author,
+                    preamble: persistedPost.preamble,
+                    body: persistedPost.body,
+                    bib: persistedPost.bib || "",
+                    bibOpen: persistedPost.bibOpen,
+                    comments: persistedPost.comments || []
+                };
+                postHistory.push(post);
+
+                const containerId = `pdf-render-${persistedPost.id}`;
+                const displayCode = post.bibOpen
+                    ? `${post.body.trim()}\n\n${post.bib.trim()}`
+                    : post.body.trim();
+                const postCard = document.createElement("div");
+                postCard.className = "post-card";
+                postCard.setAttribute("data-post-id", persistedPost.id);
+                postCard.innerHTML = `
+                    <div class="post-header">
+                        <div class="post-title-group">
+                            <h3 class="post-title"></h3>
+                            <span class="post-author"></span>
+                        </div>
+                        <div class="post-actions">
+                            <span class="post-date">${persistedPost.createdAt ? formatDateWithoutSeconds(new Date(persistedPost.createdAt)) : ""}</span>
+                            <button class="btn-move-up" data-id="${persistedPost.id}" title="Mover para cima" aria-label="Mover postagem para cima">↑</button>
+                            <button class="btn-show-code" data-id="${persistedPost.id}">Mostrar Código LaTeX</button>
+                            <button class="btn-edit" data-id="${persistedPost.id}">Editar</button>
+                            <button class="btn-delete-post" data-id="${persistedPost.id}">Apagar</button>
+                            <button class="btn-toggle-post" data-id="${persistedPost.id}" title="Minimizar">▲</button>
+                        </div>
+                    </div>
+                    <div class="post-collapsible">
+                        <div class="post-collapsible-inner">
+                            <div class="post-body-paper" id="${containerId}">
+                                <p style="color: var(--text-muted); font-weight: 500;">Renderizando páginas...</p>
+                            </div>
+                            <div class="latex-source-wrapper">
+                                <div class="latex-source-container">
+                                    <pre><code></code></pre>
+                                </div>
+                            </div>
+                            <div class="code-toggle-container">
+                                <button class="btn-comment" data-id="${persistedPost.id}">Comentar</button>
+                                <button class="btn-toggle-comments" data-id="${persistedPost.id}" style="display: none;">Expandir comentários</button>
+                            </div>
+                            <div class="comment-editor-wrapper">
+                                <div class="comment-editor-inner">
+                                    <textarea class="comment-input" placeholder="Digite seu comentário em LaTeX..." spellcheck="false"></textarea>
+                                    <button class="btn-post-comment" data-id="${persistedPost.id}">Postar comentário</button>
+                                </div>
+                            </div>
+                            <div class="comments-container"></div>
+                        </div>
+                    </div>
+                `;
+                postCard.querySelector(".post-title").textContent = post.title;
+                postCard.querySelector(".post-author").textContent = post.author;
+                postCard.querySelector(".latex-source-container code").textContent = displayCode;
+                setupEditorShortcuts(postCard.querySelector(".comment-input"));
+                feedContainer.append(postCard);
+
+                for (const comment of post.comments) {
+                    const commentCard = document.createElement("article");
+                    commentCard.className = "comment-card";
+                    commentCard.setAttribute("data-comment-id", comment.id);
+                    commentCard.innerHTML = `
+                        <div class="comment-meta">
+                            <div class="comment-author-date"><strong></strong><span></span></div>
+                            <div class="comment-actions">
+                                <button class="btn-comment-show-code" data-comment-id="${comment.id}">Mostrar Código LaTeX</button>
+                                <button class="btn-comment-edit" data-post-id="${persistedPost.id}" data-comment-id="${comment.id}">Editar</button>
+                                <button class="btn-comment-toggle" data-comment-id="${comment.id}" title="Minimizar">▲</button>
+                            </div>
+                        </div>
+                        <div class="comment-collapsible">
+                            <div class="comment-collapsible-inner">
+                                <div class="comment-pdf" id="comment-pdf-${persistedPost.id}-${comment.id}"></div>
+                                <div class="comment-code-wrapper"><div class="comment-code-container"><pre><code></code></pre></div></div>
+                            </div>
+                        </div>
+                    `;
+                    commentCard.querySelector("strong").textContent = comment.author;
+                    commentCard.querySelector(".comment-author-date span").textContent =
+                        comment.date ? formatDateWithoutSeconds(new Date(comment.date)) : "";
+                    commentCard.querySelector(".comment-code-container code").textContent = comment.text;
+                    postCard.querySelector(".comments-container").append(commentCard);
+                    const commentPdf = commentCard.querySelector(".comment-pdf");
+                    const commentTex = `${post.preamble}\n\\begin{document}\n${comment.text}\n\\end{document}`.trim();
+                    if (!runner) {
+                        const basePath = new URL("./busytex/", window.location.href).href;
+                        const preloadPath = new URL("./busytex/texlive-basic.js", window.location.href).href;
+                        runner = new BusyTexRunner({
+                            busytexBasePath: basePath,
+                            preloadDataPackages: [preloadPath],
+                            verbose: false
+                        });
+                        await runner.initialize();
+                    }
+                    const commentResult = await new PdfLatex(runner).compile({ input: commentTex });
+                    if (commentResult.success && commentResult.pdf?.length) {
+                        await renderPdf(commentResult.pdf, `comment-pdf-${persistedPost.id}-${comment.id}`);
+                    }
+                }
+
+                const texCode = `${post.preamble}\n\\begin{document}\n${post.body}\n${post.bibOpen ? post.bib : ""}\n\\end{document}`.trim();
+                if (!runner) {
+                    const basePath = new URL("./busytex/", window.location.href).href;
+                    const preloadPath = new URL("./busytex/texlive-basic.js", window.location.href).href;
+                    runner = new BusyTexRunner({
+                        busytexBasePath: basePath,
+                        preloadDataPackages: [preloadPath],
+                        verbose: false
+                    });
+                    await runner.initialize();
+                }
+                const postResult = await new PdfLatex(runner).compile({ input: texCode });
+                if (postResult.success && postResult.pdf?.length) {
+                    await renderPdf(postResult.pdf, containerId);
+                } else {
+                    document.getElementById(containerId).innerHTML =
+                        `<p style="color: red;">Falha ao carregar o PDF salvo.</p>`;
+                }
+                syncToggleCommentsButton(postCard);
+            }
+            syncPostOrder();
+        } catch (error) {
+            console.error("Não foi possível carregar postagens persistidas:", error);
+        }
     }
 
     function requestPostAuthorName() {
@@ -427,7 +593,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function syncPostHistoryOrder() {
         const orderedIds = [...feedContainer.querySelectorAll('.post-card')]
-            .map(card => Number(card.getAttribute('data-post-id')))
+            .map(card => card.getAttribute('data-post-id'))
             .filter(id => postHistory.some(post => post.id === id));
 
         postHistory.sort((a, b) => {
@@ -441,8 +607,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function savePostOrder() {
         const orderedIds = [...feedContainer.querySelectorAll('.post-card')]
-            .map(card => Number(card.getAttribute('data-post-id')));
+            .map(card => card.getAttribute('data-post-id'));
         localStorage.setItem('colabedp_feed_order', JSON.stringify(orderedIds));
+        apiRequest("/api/posts/order", {
+            method: "PUT",
+            body: JSON.stringify({ ids: orderedIds })
+        }).catch(error => console.error("Não foi possível salvar a ordem:", error));
     }
 
     function updateMoveUpControls() {
@@ -883,6 +1053,19 @@ ${bibToCompile}
                             ...preCompileSnapshot
                         };
                     }
+                    apiRequest(`/api/posts/${encodeURIComponent(editingPostId)}`, {
+                        method: "PUT",
+                        body: JSON.stringify({
+                            title: postTitle,
+                            preamble: preCompileSnapshot.preamble,
+                            body: preCompileSnapshot.body,
+                            bib: isBibOpen ? preCompileSnapshot.bib : "",
+                            bibOpen: isBibOpen,
+                            author: authorName
+                        })
+                    }).catch(apiError =>
+                        console.error("Não foi possível atualizar a postagem no banco:", apiError)
+                    );
 
                     await renderPdf(result.pdf, containerId);
 
@@ -898,7 +1081,24 @@ ${bibToCompile}
 
                 } else {
                     loadingCard.remove();
-                    const postId = Date.now();
+                    let persistedPostId = null;
+                    try {
+                        const persistedPost = await apiRequest("/api/posts", {
+                            method: "POST",
+                            body: JSON.stringify({
+                                title: postTitle,
+                                preamble: preCompileSnapshot.preamble,
+                                body: preCompileSnapshot.body,
+                                bib: isBibOpen ? preCompileSnapshot.bib : "",
+                                bibOpen: isBibOpen,
+                                author: authorName
+                            })
+                        });
+                        persistedPostId = persistedPost?.id || null;
+                    } catch (apiError) {
+                        console.error("Não foi possível salvar a postagem no banco:", apiError);
+                    }
+                    const postId = persistedPostId || `local-${Date.now()}`;
                     const containerId = `pdf-render-${postId}`;
 
                     postHistory.push({ id: postId, ...preCompileSnapshot, comments: [] });
@@ -1065,7 +1265,7 @@ ${bibToCompile}
             if (postCompiling) return;
 
             const postCard = e.target.closest('.post-card');
-            const postId = Number(e.target.getAttribute("data-id"));
+            const postId = e.target.getAttribute("data-id");
             const postData = postHistory.find(post => post.id === postId);
             const postTitle = postCard?.querySelector('.post-title')?.textContent
                 || postData?.title
@@ -1089,6 +1289,11 @@ ${bibToCompile}
             }
 
             postCard?.remove();
+            apiRequest(`/api/posts/${encodeURIComponent(postId)}`, {
+                method: "DELETE"
+            }).catch(apiError =>
+                console.error("Não foi possível apagar a postagem no banco:", apiError)
+            );
             syncPostHistoryOrder();
             savePostOrder();
             updateMoveUpControls();
@@ -1114,7 +1319,7 @@ ${bibToCompile}
         }
 
         if (e.target.classList.contains("btn-edit")) {
-            const postId = Number(e.target.getAttribute("data-id"));
+            const postId = e.target.getAttribute("data-id");
             const postData = postHistory.find(p => p.id === postId);
             
             if (postData) {
@@ -1202,7 +1407,7 @@ ${bibToCompile}
         }
 
         if (e.target.classList.contains("btn-comment-edit")) {
-            const postId = Number(e.target.getAttribute("data-post-id"));
+            const postId = e.target.getAttribute("data-post-id");
             const commentId = e.target.getAttribute("data-comment-id");
             const postCard = e.target.closest('.post-card');
             const postData = postHistory.find(p => p.id === postId);
@@ -1251,7 +1456,7 @@ ${bibToCompile}
 
         if (e.target.classList.contains("btn-post-comment")) {
             if (commentCompiling) return;
-            const postId = Number(e.target.getAttribute("data-id"));
+            const postId = e.target.getAttribute("data-id");
             const postCard = e.target.closest('.post-card');
             const commentInput = postCard.querySelector('.comment-input');
             const text = commentInput.value.trim();
@@ -1274,6 +1479,12 @@ ${bibToCompile}
                     comment.text = text;
                     comment.date = formatDateWithoutSeconds();
                 }
+                apiRequest(`/api/posts/${encodeURIComponent(editingPostId)}/comments/${encodeURIComponent(commentId)}`, {
+                    method: "PUT",
+                    body: JSON.stringify({ text })
+                }).catch(apiError =>
+                    console.error("Não foi possível atualizar o comentário no banco:", apiError)
+                );
 
                 const commentCard = postCard.querySelector(`.comment-card[data-comment-id="${commentId}"]`);
                 if (commentCard) {
@@ -1344,7 +1555,7 @@ ${bibToCompile}
 
             const postData = postHistory.find(p => p.id === postId);
             const commentDate = formatDateWithoutSeconds();
-            const commentId = typeof crypto.randomUUID === 'function'
+            let commentId = typeof crypto.randomUUID === 'function'
                 ? crypto.randomUUID()
                 : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
             if (postData) {
@@ -1356,6 +1567,17 @@ ${bibToCompile}
                     date: commentDate
                 });
             }
+            apiRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+                method: "POST",
+                body: JSON.stringify({ text, author: commentAuthor })
+            }).then(persistedComment => {
+                if (persistedComment?.id) {
+                    commentId = persistedComment.id;
+                    commentCard.setAttribute("data-comment-id", persistedComment.id);
+                }
+            }).catch(apiError =>
+                console.error("Não foi possível salvar o comentário no banco:", apiError)
+            );
 
             const commentsContainer = postCard.querySelector('.comments-container');
             const commentCard = document.createElement('article');
