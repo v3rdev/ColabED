@@ -756,17 +756,23 @@ ${bibToCompile}
 
         btnCompile.disabled = true;
 
-        let timeoutId;
-        const timeoutPromise = new Promise((_, reject) => {
-            timeoutId = setTimeout(() => {
+        let initializeTimeoutId;
+        let compileTimeoutId;
+        const initializeTimeoutPromise = new Promise((_, reject) => {
+            initializeTimeoutId = setTimeout(() => {
+                reject(new Error("Timeout: o download e a inicialização do motor do LaTeX excederam o tempo limite."));
+            }, 180000);
+        });
+        const compileTimeoutPromise = new Promise((_, reject) => {
+            compileTimeoutId = setTimeout(() => {
                 reject(new Error("Timeout: O motor do LaTeX travou."));
-            }, 15000); 
+            }, 180000);
         });
 
         try {
             if (!runner) {
-                const basePath = window.location.origin + '/busytex/';
-                const preloadPath = window.location.origin + '/busytex/texlive-basic.js';
+                const basePath = new URL('./busytex/', window.location.href).href;
+                const preloadPath = new URL('./busytex/texlive-basic.js', window.location.href).href;
 
                 runner = new BusyTexRunner({
                     busytexBasePath: basePath,
@@ -774,16 +780,18 @@ ${bibToCompile}
                     verbose: false
                 });
                 
-                await Promise.race([runner.initialize(), timeoutPromise]);
+                await Promise.race([runner.initialize(), initializeTimeoutPromise]);
             }
+            clearTimeout(initializeTimeoutId);
 
             const engine = new PdfLatex(runner);
             const compilePromise = engine.compile({ input: texCode });
-            const result = await Promise.race([compilePromise, timeoutPromise]);
+            const result = await Promise.race([compilePromise, compileTimeoutPromise]);
             
-            clearTimeout(timeoutId); 
+            clearTimeout(compileTimeoutId);
 
-            if (result.success && result.pdf) {
+            const pdfLength = result.pdf?.byteLength ?? result.pdf?.length ?? 0;
+            if (result.success && pdfLength > 0) {
                 // ================= SUCESSO =================
                 
                 let authorName = "";
@@ -913,12 +921,17 @@ ${bibToCompile}
                 }
 
             } else {
+                const pdfLength = result.pdf?.byteLength ?? result.pdf?.length ?? 0;
+                if (pdfLength === 0) {
+                    throw new Error("O LaTeX não produziu um PDF. Verifique se o documento contém conteúdo e se o preâmbulo está correto.");
+                }
                 throw new Error(result.log || "Erro de sintaxe no LaTeX.");
             }
         } catch (error) {
             // ================= TRATAMENTO DE ERRO =================
             console.error("Erro na compilação:", error);
-            clearTimeout(timeoutId); 
+            clearTimeout(initializeTimeoutId);
+            clearTimeout(compileTimeoutId);
             runner = null; 
 
             let errorMessage = error.message;
