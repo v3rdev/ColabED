@@ -278,7 +278,7 @@ document.addEventListener("DOMContentLoaded", () => {
                                 <p style="color: var(--text-muted); font-weight: 500;">Renderizando páginas...</p>
                             </div>
                             <div class="latex-source-wrapper">
-                                <div class="latex-source-container">
+                                <div class="latex-source-container" id="source-${persistedPost.id}">
                                     <pre><code></code></pre>
                                 </div>
                             </div>
@@ -1681,10 +1681,11 @@ ${text}
         }
 
         if (e.target.classList.contains("btn-show-code")) {
-            const postId = e.target.getAttribute("data-id");
-            const sourceContainer = document.getElementById(`source-${postId}`);
-            const sourceWrapper = sourceContainer.closest('.latex-source-wrapper');
             const postCard = e.target.closest('.post-card');
+            const sourceContainer = postCard?.querySelector('.latex-source-container');
+            const sourceWrapper = sourceContainer?.closest('.latex-source-wrapper');
+
+            if (!sourceWrapper) return;
 
             if (sourceWrapper.classList.contains('is-open')) {
                 sourceWrapper.classList.remove('is-open');
